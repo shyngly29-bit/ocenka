@@ -639,22 +639,54 @@ ACT.delC=async t=>{const k=D.classes.find(x=>x.id===t.dataset.id);$('ov').hidden
     D.classes=D.classes.filter(x=>x!==k);D.lessons=D.lessons.filter(l=>l.cid!==k.id);D.archive=D.archive.filter(a=>a.cid!==k.id);save();render()}ACT.classes()};
 const HEAD=/^(№|n|no|фио|ф\.и\.о\.?|имя|ученик|ученики|фамилия|аты-жөні|аты жөні|оқушы|оқушылар|список.*|класс.*|сынып.*)$/i,LET=/[a-zа-яёәіңғүұқөһ]/i;
 function clean(arr){const out=[];arr.forEach(x=>{x=String(x).trim().replace(/^\d+[\.\)]?\s*/,'').replace(/\s+/g,' ');
-  if(x&&LET.test(x)&&x.length<80&&!HEAD.test(x))out.push(x)});return out}
+  if(x&&LET.test(x)&&x.length<80&&!HEAD.test(x)&&!JUNK.test(x)&&!/^[\d\s.,:;\/\-]+$/.test(x))out.push(x)});return out}
+/* Импорт: колонка с ФИО в таблице, иначе строки вида «Фамилия Имя» */
+const JUNK=/^(барлы\S*|итог\S*|всего|орташа|средн\S*|жалпы|қорытынды|total|average|сыны\S*|класс\S*|күні|дата|пән|предмет|мұғалім|педагог\S*|учитель|сынып жетекші\S*)(\s|$|[:.,])/i,
+  NHDR=/(аты\s*[-–—]?\s*жөні|^ф\.?\s?и\.?\s?о\.?$|^(№\s*)?(оқушы|ученик|фамилия|тегі|student|full ?name|name)\S*$|^(оқушы|ученик)\S*\s)/i,
+  CAP=c=>c!==c.toLowerCase()&&c===c.toUpperCase(),
+  WORD=/^[a-zа-яёәіңғүұқөһ][a-zа-яёәіңғүұқөһ'’\-.]*$/i;
+function nm(s){return String(s==null?'':s).replace(/\s+/g,' ').trim().replace(/^\d+\s*[.)]?\s*/,'')}
+function isName(s,loose){s=nm(s);if(!s||s.length>60||JUNK.test(s)||NHDR.test(s))return false;
+  const w=s.split(' ');if(w.length>4||w.length<(loose?1:2))return false;
+  return w.every(x=>WORD.test(x)&&CAP(x[0]))}
+function pickCol(grid){let best={n:0,names:[]};const W=Math.max(0,...grid.map(r=>r.length));
+  for(let c=0;c<W;c++){let hi=-1;for(let r=0;r<Math.min(grid.length,6);r++)if(NHDR.test(nm(grid[r][c]))&&nm(grid[r][c]).length<40){hi=r;break}
+    const nx=hi>=0&&/^(имя|аты|есімі|first ?name)$/i.test(nm(grid[hi][c+1]))?c+1:-1;
+    const names=[];grid.slice(hi+1).forEach(r=>{let v=nm(r[c]);if(nx>=0&&isName(r[nx],1))v+=' '+nm(r[nx]);if(isName(v,hi>=0))names.push(v)});
+    const n=names.length+(hi>=0&&names.length?1000:0);if(n>best.n)best={n,names}}
+  return best}
+function listsOf(grids,labels){const out=[];grids.forEach((g,i)=>{const x=pickCol(g);if(x.names.length>=2||x.n>=1000)out.push({label:labels[i],names:x.names})});return out}
+function lines(t){return t.split('\n').map(nm).filter(x=>isName(x))}
+function tblGrid(t){const g=[];[...t.rows].filter(r=>r.closest('table')===t).forEach(tr=>{const row=[];
+  [...tr.cells].forEach(td=>{const v=td.textContent;for(let k=0;k<(td.colSpan||1);k++)row.push(k?'':v)});g.push(row)});return g}
+const clsN=s=>String(s).toLowerCase().replace(/сынып\S*|класс\S*/g,'').replace(/[^0-9a-zа-яёәіңғүұқөһ]/g,'');
+function tblLabel(t,i){let e=t.previousElementSibling;for(let k=0;e&&e.tagName!=='TABLE'&&k<8;k++,e=e.previousElementSibling){
+    const m=e.textContent.match(/(\d{1,2})\s*[«"“']?\s*([a-zа-яёәіңғүұқөһ])\s*[»"”']?\s*(сыны|класс)/i);if(m)return m[1]+' «'+m[2].toUpperCase()+'»'}
+  return '#'+(i+1)}
+let pvL=null;
 async function importFile(e){const f=e.target.files[0];if(!f)return;e.target.value='';
-  try{let names=[];const ext=f.name.split('.').pop().toLowerCase();
-    if(ext==='docx'){if(!window.mammoth)throw 0;names=(await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()})).value.split('\n')}
-    else if(ext==='txt')names=(await f.text()).split('\n');
+  try{let lists=[],names=[];const ext=f.name.split('.').pop().toLowerCase();
+    if(ext==='docx'){if(!window.mammoth)throw 0;const ab=await f.arrayBuffer();
+      const doc=new DOMParser().parseFromString((await mammoth.convertToHtml({arrayBuffer:ab})).value,'text/html');
+      const ts=[...doc.querySelectorAll('table')].filter(t=>!t.parentElement.closest('table'));
+      lists=listsOf(ts.map(tblGrid),ts.map(tblLabel));if(!lists.length)names=lines((await mammoth.extractRawText({arrayBuffer:ab})).value)}
+    else if(ext==='txt')names=clean((await f.text()).split('\n'));
     else{if(!window.XLSX)throw 0;const wb=XLSX.read(await f.arrayBuffer());
-      XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''}).forEach(r=>{const c=r.find(v=>typeof v==='string'&&LET.test(v)&&!HEAD.test(v.trim()));if(c)names.push(c)})}
-    preview(clean(names))}catch(err){toast('Файл оқылмады. Оны .xlsx немесе .docx түрінде сақтаңыз')}}
-ACT.pvPaste=()=>preview(clean($('cP').value.split('\n')));
+      const gs=wb.SheetNames.map(n=>XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:'',raw:false}));
+      lists=listsOf(gs,wb.SheetNames);if(!lists.length)names=[].concat(...gs.map(g=>g.map(r=>nm(r.find(v=>isName(v))||'')).filter(Boolean)))}
+    if(!lists.length){pvL=null;return preview(names)}
+    const cn=clsN(C().name);let i=lists.findIndex(l=>clsN(l.label)&&clsN(l.label)===cn);
+    if(i<0)i=lists.reduce((b,l,k)=>l.names.length>lists[b].names.length?k:b,0);
+    pvL=lists.length>1?lists:null;preview(lists[i].names,i)}catch(err){toast('Файл оқылмады. Оны .xlsx немесе .docx түрінде сақтаңыз')}}
+ACT.pvList=t=>preview(pvL[+t.dataset.i].names,+t.dataset.i);
+ACT.pvPaste=()=>{pvL=null;preview(clean($('cP').value.split('\n')))};
 let pending=null;
-function preview(names){const c=C();if(!names.length)return toast('Аты-жөні табылмады');
+function preview(names,li){const c=C();if(!names.length)return toast('Аты-жөні табылмады');
   const pool={};c.students.forEach(s=>(pool[s.n]=pool[s.n]||[]).push(s));let same=0;
   const next=names.map(n=>{const p=pool[n];if(p&&p.length){same++;return p.shift()}return{id:uid(),n}});
   const gone=Object.values(pool).flat().length;pending=next;
   const dup=names.filter((n,i)=>names.indexOf(n)!==i).length;
-  modal(`<h2>Алдын ала қарау · ${esc(c.name)}</h2><div class="sum">Жаңа тізімде: <b>${names.length}</b> оқушы · бұрынғымен сәйкес: <b>${same}</b> · жаңа: <b>${names.length-same}</b>${gone?` · <span class="warn">тізімнен шығады: ${gone}</span> (өткен сабақтардағы белгілері сақталады)`:''}${dup?`<br><span class="warn">Аты-жөні қайталанатын жолдар: ${dup}. Әрқайсысы жеке оқушы ретінде сақталады.</span>`:''}</div>
+  modal(`<h2>Алдын ала қарау · ${esc(c.name)}</h2>${pvL?`<p class="mut sm">Файлда бірнеше тізім бар:</p><div class="btns" style="justify-content:flex-start;flex-wrap:wrap">${pvL.map((l,k)=>`<button${k===li?' class="pri"':''} data-act="pvList" data-i="${k}">${esc(l.label)} · ${l.names.length}</button>`).join('')}</div>`:''}<div class="sum">Жаңа тізімде: <b>${names.length}</b> оқушы · бұрынғымен сәйкес: <b>${same}</b> · жаңа: <b>${names.length-same}</b>${gone?` · <span class="warn">тізімнен шығады: ${gone}</span> (өткен сабақтардағы белгілері сақталады)`:''}${dup?`<br><span class="warn">Аты-жөні қайталанатын жолдар: ${dup}. Әрқайсысы жеке оқушы ретінде сақталады.</span>`:''}</div>
    <p class="mut sm">Төмендегі рет BilimClass үшін нәтижелердің реті болады.</p><ol class="pv">${names.map(n=>`<li>${esc(n)}</li>`).join('')}</ol>
    <div class="btns"><button data-act="classes">Артқа</button><button class="pri" data-act="pvSave">Тізімді сақтау</button></div>`)}
 ACT.pvSave=()=>{const c=C();c.students=pending;delete c.demo;pending=null;save();closeModal();render();toast('Тізім сақталды')};
@@ -769,7 +801,7 @@ const I18=[
 ['тізімнен шығады','уйдут из списка','removed from the list'],['(өткен сабақтардағы белгілері сақталады)','(их отметки в прошлых уроках сохранятся)','(their marks in past lessons are kept)'],
 ['Әрқайсысы жеке оқушы ретінде сақталады.','Каждый сохранится как отдельный ученик.','Each is saved as a separate student.'],
 ['Төмендегі рет BilimClass үшін нәтижелердің реті болады.','Этот порядок станет порядком итогов для BilimClass.','This order will be the order of the BilimClass results.'],
-['Тізімді сақтау','Сохранить список','Save list'],['Тізім сақталды','Список сохранён','List saved'],['Тізім қосу','Добавить список','Add a list'],
+['Тізімді сақтау','Сохранить список','Save list'],['Файлда бірнеше тізім бар:','В файле несколько списков:','The file has several lists:'],['Тізім сақталды','Список сохранён','List saved'],['Тізім қосу','Добавить список','Add a list'],
 ['Сабақтың негізі','Основа урока','Lesson based on'],['Бос сабақ: баллды өзім қоямын','Пустой урок: баллы задаю сам','Blank lesson: I set the points'],['Көшірме әлі сақталмаған.','Копию ещё не сохраняли.','No backup saved yet.'],['Көшірмені сақтау','Сохранить копию','Save backup'],['Соңғы көшірме','Последняя копия','Last backup'],['Көшірме','Копия','Copy'],['Көшірілді','Скопировано','Copied'],['Қолмен көшіріңіз','Скопируйте вручную','Copy manually'],
 ['Әр кезеңге қанша балл','Сколько баллов на каждый этап','Points for each stage'],
 ['Әр 2 балл — бір дескриптор (0 / 1 / 2). Тақ сан болса, соңғы дескриптор 0 / 1. 0 балл — кезең баллсыз.','Каждые 2 балла — один дескриптор (0 / 1 / 2). При нечётном числе последний — 0 / 1. 0 баллов — этап без баллов.','Every 2 points = one descriptor (0 / 1 / 2). With an odd number the last one is 0 / 1. 0 points = a stage without points.'],
