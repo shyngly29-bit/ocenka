@@ -612,6 +612,7 @@ ACT.report=()=>{const c=C(),L=Lz();if(!c||!L)return toast('Алдымен саб
   modal(`<h2>Толық есеп · ${esc(c.name)} · ${fmtD(L.date)}</h2><p class="mut sm">Әр оқушы қай сұрақ / дескриптор бойынша қанша балл алды. «—» — белгіленбеген.</p>
    <div class="tw"><table><tr><th>№</th><th>Аты-жөні</th>${cols.map(x=>`<th title="${esc(stS(x.s))}"><span class="mut sm">${esc(x.s.short)}</span><br>${esc(x.d.t)} <span class="mut">(${dmax(x.d)})</span></th>`).join('')}<th>Барлығы / ${lMax(L)}</th></tr>
    ${c.students.map((s,i)=>{const m=L.marks[s.id]||{},r=res(L,s.id),ab=L.absent[s.id];return `<tr><td>${i+1}</td><td>${esc(s.n)}</td>${ab?`<td colspan="${cols.length}" class="mut">Келмеді</td>`:cols.map(x=>`<td style="text-align:center">${m[x.d.id]!=null?m[x.d.id]:'—'}</td>`).join('')}<td class="sc">${ab||!r.n?'—':r.sum}</td></tr>`}).join('')}</table></div>
+   <div class="btns" style="flex-wrap:wrap"><button data-act="shWa">WhatsApp</button><button data-act="shTg">Telegram</button><button data-act="shFile">Excel файлмен бөлісу</button></div>
    <div class="btns"><button data-act="results">Артқа</button><button data-act="xls">Excel</button><button class="pri" data-act="close">Жабу</button></div>`,true)};
 const resRows=()=>{const c=C(),L=Lz();return c.students.map(s=>({s,r:res(L,s.id)}))};
 async function copy(txt){try{await navigator.clipboard.writeText(txt);toast('Көшірілді')}catch(e){
@@ -633,7 +634,21 @@ ACT.xls=()=>{if(!window.XLSX)return toast('Excel жүктелмеді: инте�
   const cols=repCols(L),a2=[[trS('№'),trS('Аты-жөні'),...cols.map(x=>`${x.s.short}: ${x.d.t} (${dmax(x.d)})`),trS('Барлығы')+' / '+lMax(L)]];
   c.students.forEach((s,i)=>{const m=L.marks[s.id]||{},r=res(L,s.id);a2.push([i+1,s.n,...cols.map(x=>L.absent[s.id]?'':m[x.d.id]!=null?m[x.d.id]:''),L.absent[s.id]?trS('Келмеді'):r.n?r.sum:''])});
   const w2=XLSX.utils.aoa_to_sheet(a2);w2['!cols']=[{wch:5},{wch:32},...cols.map(()=>({wch:22})),{wch:12}];XLSX.utils.book_append_sheet(wb,w2,trS('Толық есеп'));
-  saveFile(`Нәтижелер_${c.name}_${fmtD(L.date)}.xlsx`.replace(/[\\/:*?"<>|]/g,'_'),XLSX.write(wb,{type:'array',bookType:'xlsx'}),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')};
+  const fn=`Нәтижелер_${c.name}_${fmtD(L.date)}.xlsx`.replace(/[\\/:*?"<>|]/g,'_'),data=XLSX.write(wb,{type:'array',bookType:'xlsx'});
+  if(ACT._xf)return{fn,data};saveFile(fn,data,XMIME)};
+const XMIME='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+/* Есепті WhatsApp / Telegram-ға жіберу */
+function repText(){const c=C(),L=Lz(),cols=repCols(L);
+  const o=[`${trS('Толық есеп')} · ${c.name} · ${fmtD(L.date)}`,`${trS('Барлығы')}: ${lMax(L)} ${trS('балл')}`,'',...cols.map((x,k)=>`Д${k+1} — ${x.s.short}: ${x.d.t} (${dmax(x.d)})`),''];
+  c.students.forEach((s,i)=>{const m=L.marks[s.id]||{},r=res(L,s.id);
+    o.push(`${i+1}. ${s.n} — ${L.absent[s.id]?trS('Келмеді'):(r.n?r.sum:'—')+'/'+lMax(L)+(cols.length&&r.n?' ('+cols.map(x=>m[x.d.id]!=null?m[x.d.id]:'—').join(' · ')+')':'')}`)});
+  return o.join('\n')}
+ACT.shWa=()=>open('https://wa.me/?text='+encodeURIComponent(repText()),'_blank');
+ACT.shTg=()=>open('https://t.me/share/url?url='+encodeURIComponent(location.href.split(/[?#]/)[0])+'&text='+encodeURIComponent(repText()),'_blank');
+ACT.shFile=async()=>{if(!window.XLSX)return toast('Excel жүктелмеді: интернет керек');ACT._xf=1;let x;try{x=ACT.xls()}finally{ACT._xf=0}
+  const f=new File([x.data],x.fn,{type:XMIME});
+  if(navigator.canShare&&navigator.canShare({files:[f]}))try{await navigator.share({files:[f],title:x.fn})}catch(e){}
+  else{toast('Бұл құрылғы файлмен бөліспейді: Excel сақталды');saveFile(x.fn,x.data,XMIME)}};
 
 /* classes & import */
 ACT.classes=()=>{const c=C();
@@ -820,7 +835,7 @@ const I18=[
 ['Балл не үшін қойылады: сұрақ немесе дескриптор','За что ставится балл: вопрос или дескриптор','What the points are for: question or descriptor'],['Балл не үшін қойылады','За что ставится балл','What the points are for'],
 ['Сұрақ немесе дескриптор','Вопрос или дескриптор','Question or descriptor'],['Не үшін балл: өзгерту','За что балл: изменить','What for: edit'],['не үшін?','за что?','what for?'],
 ['Әр оқушы қай сұрақ / дескриптор бойынша қанша балл алды. «—» — белгіленбеген.','Сколько баллов каждый ученик получил по каждому вопросу / дескриптору. «—» — не отмечено.','Points each student got for each question / descriptor. "—" means not marked.'],
-['Мәтінді жазыңыз','Введите текст','Enter the text'],['Толық есеп','Подробный отчёт','Detailed report'],['Тізім сақталды','Список сохранён','List saved'],['Тізім қосу','Добавить список','Add a list'],
+['Мәтінді жазыңыз','Введите текст','Enter the text'],['Excel файлмен бөлісу','Поделиться файлом Excel','Share Excel file'],['Бұл құрылғы файлмен бөліспейді: Excel сақталды','Это устройство не умеет делиться файлом: Excel сохранён','This device cannot share files: Excel saved'],['Толық есеп','Подробный отчёт','Detailed report'],['Тізім сақталды','Список сохранён','List saved'],['Тізім қосу','Добавить список','Add a list'],
 ['Сабақтың негізі','Основа урока','Lesson based on'],['Бос сабақ: баллды өзім қоямын','Пустой урок: баллы задаю сам','Blank lesson: I set the points'],['Көшірме әлі сақталмаған.','Копию ещё не сохраняли.','No backup saved yet.'],['Көшірмені сақтау','Сохранить копию','Save backup'],['Соңғы көшірме','Последняя копия','Last backup'],['Көшірме','Копия','Copy'],['Көшірілді','Скопировано','Copied'],['Қолмен көшіріңіз','Скопируйте вручную','Copy manually'],
 ['Әр кезеңге қанша балл','Сколько баллов на каждый этап','Points for each stage'],
 ['Әр 2 балл — бір дескриптор (0 / 1 / 2). Тақ сан болса, соңғы дескриптор 0 / 1. 0 балл — кезең баллсыз.','Каждые 2 балла — один дескриптор (0 / 1 / 2). При нечётном числе последний — 0 / 1. 0 баллов — этап без баллов.','Every 2 points = one descriptor (0 / 1 / 2). With an odd number the last one is 0 / 1. 0 points = a stage without points.'],
