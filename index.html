@@ -877,6 +877,14 @@ load();startI18n();if(Lz()&&D.ui.screen!=='home'){D.ui.screen='work';if(isM())D.
 if(D.ui.migrated===1){D.ui.migrated=2;save();toast('Сынып тізімдері көшірілді. Ескі баллдар — «Сабақтар тарихында»')}
 </script>
 
-<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script>
+<button id="pwaI" hidden style="position:fixed;right:16px;bottom:84px;z-index:50;padding:12px 16px;border:0;border-radius:14px;background:#006D77;color:#fff;font:600 15px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.25)">📲 <span id="pwaT"></span></button>
+<script>
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+(function(){var ev=null,b=document.getElementById('pwaI'),L=(typeof LANG!=='undefined'&&LANG)||'kk';
+document.getElementById('pwaT').textContent={kk:'Телефонға орнату',ru:'Установить на телефон',en:'Install app'}[L]||'Телефонға орнату';
+addEventListener('beforeinstallprompt',function(e){e.preventDefault();ev=e;b.hidden=false});
+b.onclick=function(){if(!ev)return;ev.prompt();ev.userChoice.finally(function(){ev=null;b.hidden=true})};
+addEventListener('appinstalled',function(){b.hidden=true})})();
+</script>
 </body>
 </html>
