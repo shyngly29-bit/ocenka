@@ -407,7 +407,7 @@ function renderHome(c,L){const s=c&&L&&c.students.find(x=>x.id===D.ui.sid),st=L&
      <div class="hbtns"><button data-act="newLesson">Жаңа сабақ</button><button data-act="lessonInfo">Тақырыбы мен күні</button><button data-act="kmzh">ҚМЖ</button><button data-act="history">Сабақтар тарихы</button></div>`
      :`<p class="mut" style="margin-top:0">${c?'Бұл сыныпта әзірге сабақ жоқ.':'Алдымен сынып құрыңыз.'}</p><button class="pri big" data-act="${c?'newLesson':'classes'}">${c?'Жаңа сабақ':'Сынып құру'}</button>`}</section>
    ${L?`<section class="panel hc"><h2>Сабақтың соңы</h2><p class="note">Қорытынды мен рефлексия: «Бүгін нені түсіндім? Қай тұста қиналдым?»</p>
-     <div class="hbtns"><button class="pri" data-act="results">Нәтижелер</button></div>
+     <div class="hbtns"><button class="pri" data-act="results">Нәтижелер</button><button data-act="report">Толық есеп</button></div>
      <p class="mut sm" style="margin:10px 0 0">ҚМЖ бойынша: «Қайталау» мен «Жаңа тақырып» — Сабақтың басы, «Талқылау» мен «Бекіту» — Сабақтың ортасы.</p></section>`:''}
    <section class="panel hc"><h2>Сынып</h2><div class="chips">${D.classes.map(k=>`<button class="${k===c?'on':''}" data-act="pickC" data-id="${k.id}" aria-pressed="${k===c}">${esc(k.name)} <span class="mut sm">${k.students.length}</span></button>`).join('')}</div>
      <div class="hbtns"><button data-act="classes">Оқушылар тізімі · импорт</button></div></section>
@@ -442,7 +442,7 @@ function renderCard(c,L){const el=$('cardcol');rowIds=[];
   else if(t&&(L.skip[t.id]||L.skip[cur.id]))h+=`<div class="nob">Балл қойылмайды: тапсырма өткізілмеді</div><button data-act="skip">Тапсырманы қайтару</button>`;
   else if(!scoredT)h+=`<div class="nob">Балл қойылмайды</div>`;
   else t.descs.forEach(d=>{const v=m[d.id];rowIds.push(d.id);const k=rowIds.length-1;
-    h+=`<div class="drow${k===kRow?' kf':''}"><div class="dt"><span><span class="dtx">${esc(d.t)}</span><span class="ds${v!=null?' set':''}">${v!=null?`Белгіленді: ${v}`:'Белгіленбеген'}</span></span></div>
+    h+=`<div class="drow${k===kRow?' kf':''}"><div class="dt"><span><span class="dtx">${esc(d.t)} <button class="ib" style="display:inline;padding:0 6px;min-height:0;border:0;background:none" data-act="dRen" data-id="${d.id}" title="Не үшін балл: өзгерту" aria-label="Не үшін балл: өзгерту">✎</button></span><span class="ds${v!=null?' set':''}">${v!=null?`Белгіленді: ${v}`:'Белгіленбеген'}</span></span></div>
       <div class="lvs" role="group" aria-label="Деңгей">${d.levels.map(l=>`<button class="lv${v===l.v?' on':''}" data-lv="${d.id}" data-v="${l.v}" aria-pressed="${v===l.v}">${l.v}</button>`).join('')}</div></div>`});
   h+=`<div class="nextd only-d"><button class="pri" data-act="next">Келесі →</button></div>`;
   const phr=abs||!t?[]:t.descs.flatMap(d=>d.fb),fb=L.fb[s.id]||'';
@@ -558,8 +558,9 @@ ACT.kmzh=()=>{const L=Lz(),c=C();if(!L)return toast('Алдымен сабақ �
 
 
 const ST4=['Қайталау | Алдыңғы тақырыпты байланыстыру','Жаңа тақырып | Жаңа тақырыпқа өту','Талқылау | Жаңа тақырыпты талқылау','Бекіту'],ST4P=[2,0,4,4];
-function blankTxt(pts){let k=0;return ST4.map((n,i)=>{const p=Math.max(0,Math.min(20,Math.round(+pts[i]||0)));let o=['# '+n],r=p;
-  while(r>0){k++;const top=r>=2?2:1;r-=top;o.push(`- ${k}-дескриптор`,...Array.from({length:top+1},(_,v)=>`  ${v}: `))}return o.join('\n')}).join('\n')}
+function blankTxt(pts,nm){let k=0;return ST4.map((n,i)=>{const p=Math.max(0,Math.min(20,Math.round(+pts[i]||0)));let o=['# '+n],r=p,j=0;
+  while(r>0){k++;const top=r>=2?2:1;r-=top;const t=((nm&&nm[i]&&nm[i][j++])||'').replace(/\s+/g,' ').trim();o.push(`- ${t||k+'-дескриптор'}`,...Array.from({length:top+1},(_,v)=>`  ${v}: `))}return o.join('\n')}).join('\n')}
+const nlDN=()=>{const nm=[];document.querySelectorAll('[data-dn]').forEach(x=>{const [i,j]=x.dataset.dn.split('-');(nm[i]=nm[i]||[])[j]=x.value});return nm};
 ACT.newLesson=()=>{const c=C();if(!c)return ACT.classes();
   const prev=D.lessons.filter(l=>l.cid===c.id).sort((a,b)=>b.created-a.created);
   const opts=`<option value="b:">Бос сабақ: баллды өзім қоямын</option>`+D.templates.map(t=>`<option value="t:${t.id}">Шаблон: ${esc(t.name)}</option>`).join('')+
@@ -569,14 +570,19 @@ ACT.newLesson=()=>{const c=C();if(!c)return ACT.classes();
    <div id="nlB"><div class="fl" style="margin-bottom:4px">Әр кезеңге қанша балл</div>
      <div class="mins">${ST4.map((n,i)=>`<label class="fl" style="font-weight:500">${esc(n.split(' | ')[0])}<input type="number" min="0" max="20" step="1" inputmode="numeric" data-bp="${i}" value="${ST4P[i]}"></label>`).join('')}</div>
      <div class="sum" id="nlSum"></div>
-     <p class="mut sm" style="margin:6px 0 0">Әр 2 балл — бір дескриптор (0 / 1 / 2). Тақ сан болса, соңғы дескриптор 0 / 1. 0 балл — кезең баллсыз.</p></div>
+     <p class="mut sm" style="margin:6px 0 0">Әр 2 балл — бір дескриптор (0 / 1 / 2). Тақ сан болса, соңғы дескриптор 0 / 1. 0 балл — кезең баллсыз.</p>
+     <div class="fl" style="margin:10px 0 4px">Балл не үшін қойылады: сұрақ немесе дескриптор</div><div id="nlDs"></div></div>
    <label class="fl" style="margin-top:10px">Күні<input type="date" id="nlD" value="${today()}"></label>
    <div class="btns"><button data-act="close">Бас тарту</button><button class="pri" data-act="nlCreate">Сабақ құру</button></div>`);
   const upd=()=>{const b=$('nlS').value[0]==='b';$('nlB').hidden=!b;
-    const v=[...document.querySelectorAll('[data-bp]')].map(i=>Math.max(0,Math.round(+i.value||0)));$('nlSum').innerHTML=`Барлығы: <b>${v.reduce((a,x)=>a+x,0)}</b> балл`};
+    const v=[...document.querySelectorAll('[data-bp]')].map(i=>Math.max(0,Math.min(20,Math.round(+i.value||0))));$('nlSum').innerHTML=`Барлығы: <b>${v.reduce((a,x)=>a+x,0)}</b> балл`;
+    const nm=nlDN();$('nlDs').innerHTML=ST4.map((n,i)=>{const c=Math.ceil(v[i]/2);if(!c)return '';
+      return `<div class="fl" style="font-weight:600;margin-top:6px">${esc(n.split(' | ')[0])}</div>`+Array.from({length:c},(_,j)=>{const mx=j<c-1||v[i]%2===0?2:1;
+        return `<input type="text" data-dn="${i}-${j}" maxlength="200" style="margin-top:4px" placeholder="${j+1}-дескриптор (0–${mx} балл): не үшін?" value="${esc((nm[i]&&nm[i][j])||'')}">`}).join('')}).join('');
+    trNode($('nlDs'))};
   $('nlS').onchange=upd;document.querySelectorAll('[data-bp]').forEach(i=>i.oninput=upd);upd()};
 ACT.nlCreate=()=>{const v=$('nlS').value;let src;
-  if(v[0]==='b'){const pts=[...document.querySelectorAll('[data-bp]')].map(i=>i.value);if(!pts.some(x=>+x>0))return toast('Кемінде бір кезеңге балл қойыңыз');src={txt:blankTxt(pts)}}
+  if(v[0]==='b'){const pts=[...document.querySelectorAll('[data-bp]')].map(i=>i.value);if(!pts.some(x=>+x>0))return toast('Кемінде бір кезеңге балл қойыңыз');src={txt:blankTxt(pts,nlDN())}}
   else src=v[0]==='t'?{tpl:v.slice(2)}:{lesson:v.slice(2)};
   const L=makeLesson(D.ui.cid,$('nlD').value,'',src);D.ui.lid=L.id;D.ui.stage=null;undoSt=[];save();closeModal();render();toast(`Сабақ құрылды: ${lMax(L)} балл`)};
 
@@ -603,7 +609,20 @@ ACT.results=()=>{const c=C(),L=Lz();if(!c||!L)return toast('Алдымен са�
    ${rows.map(x=>{const z=x.r.st==='done'&&x.r.sum===0;return `<tr class="${x.r.st==='draft'?'r-draft':z?'r-zero':''}"><td>${x.i}</td><td>${esc(x.s.n)}
      <details><summary>кезеңдер бойынша</summary>${L.stages.filter(s=>sActMax(L,s)>0).map(s=>{const q=sRes(L,x.s.id,s);return `${esc(s.short)} ${q.n?q.sum:'—'}/${q.max}${q.n&&q.n<q.all?` (${q.n} / ${q.all})`:''}`}).join(' · ')}${L.fb[x.s.id]?`<br><span class="mut">${esc(L.fb[x.s.id])}</span>`:''}</details></td>
      <td>${z?'Тексерілді · 0':ST_L[x.r.st]}${x.r.st==='draft'?` (${x.r.sum} б., ${x.r.n} / ${x.r.all})`:''}</td><td class="sc">${transfer(x.r)}</td></tr>`}).join('')}</table></div>
-   <div class="btns"><button data-act="cpRows">«Аты-жөні + балл» көшіру</button><button data-act="cpScores">Баллдарды бағанмен көшіру</button><button data-act="xls">Excel</button><button class="pri" data-act="close">Жабу</button></div>`)};
+   <div class="btns"><button data-act="cpRows">«Аты-жөні + балл» көшіру</button><button data-act="cpScores">Баллдарды бағанмен көшіру</button><button data-act="xls">Excel</button><button data-act="report">Толық есеп</button><button class="pri" data-act="close">Жабу</button></div>`)};
+const findD=(L,id)=>{for(const s of L.stages)for(const t of s.tasks)for(const d of t.descs)if(d.id===id)return d};
+ACT.dRen=t=>{const d=findD(Lz(),t.dataset.id);if(!d)return;
+  modal(`<h2>Балл не үшін қойылады</h2><label class="fl">Сұрақ немесе дескриптор<input type="text" id="dRT" maxlength="200" value="${esc(d.t)}"></label>
+   <div class="btns"><button data-act="close">Бас тарту</button><button class="pri" data-act="dRenSave" data-id="${d.id}">Сақтау</button></div>`);const i=$('dRT');i.focus();i.select();
+  i.onkeydown=e=>{if(e.key==='Enter')ACT.dRenSave({dataset:{id:d.id}})}};
+ACT.dRenSave=t=>{const d=findD(Lz(),t.dataset.id),v=$('dRT').value.replace(/\s+/g,' ').trim();if(!d||!v)return toast('Мәтінді жазыңыз');d.t=v;save();closeModal();render()};
+/* Толық есеп: кім қай дескриптордан қанша алды */
+function repCols(L){const o=[];L.stages.forEach(s=>sTasks(L,s).forEach(t=>t.descs.forEach(d=>o.push({s,t,d}))));return o}
+ACT.report=()=>{const c=C(),L=Lz();if(!c||!L)return toast('Алдымен сабақ құрыңыз');const cols=repCols(L);
+  modal(`<h2>Толық есеп · ${esc(c.name)} · ${fmtD(L.date)}</h2><p class="mut sm">Әр оқушы қай сұрақ / дескриптор бойынша қанша балл алды. «—» — белгіленбеген.</p>
+   <div class="tw"><table><tr><th>№</th><th>Аты-жөні</th>${cols.map(x=>`<th title="${esc(stS(x.s))}"><span class="mut sm">${esc(x.s.short)}</span><br>${esc(x.d.t)} <span class="mut">(${dmax(x.d)})</span></th>`).join('')}<th>Барлығы / ${lMax(L)}</th></tr>
+   ${c.students.map((s,i)=>{const m=L.marks[s.id]||{},r=res(L,s.id),ab=L.absent[s.id];return `<tr><td>${i+1}</td><td>${esc(s.n)}</td>${ab?`<td colspan="${cols.length}" class="mut">Келмеді</td>`:cols.map(x=>`<td style="text-align:center">${m[x.d.id]!=null?m[x.d.id]:'—'}</td>`).join('')}<td class="sc">${ab||!r.n?'—':r.sum}</td></tr>`}).join('')}</table></div>
+   <div class="btns"><button data-act="results">Артқа</button><button data-act="xls">Excel</button><button class="pri" data-act="close">Жабу</button></div>`,true)};
 const resRows=()=>{const c=C(),L=Lz();return c.students.map(s=>({s,r:res(L,s.id)}))};
 async function copy(txt){try{await navigator.clipboard.writeText(txt);toast('Көшірілді')}catch(e){
   modal(`<h2>Қолмен көшіріңіз</h2><textarea id="cpT" rows="12">${esc(txt)}</textarea><div class="btns"><button class="pri" data-act="results">Нәтижелерге оралу</button></div>`);$('cpT').select()}}
@@ -621,6 +640,9 @@ ACT.xls=()=>{if(!window.XLSX)return toast('Excel жүктелмеді: инте�
   aoa.forEach((r,i)=>{if(i<6)r.forEach((c,j)=>{if(typeof c==='string'&&!(i<4&&j===1))r[j]=trS(c)});else r[2]=trS(r[2])});
   const ws=XLSX.utils.aoa_to_sheet(aoa);ws['!cols']=[{wch:5},{wch:32},{wch:14},...st.map(()=>({wch:14})),{wch:12},{wch:14},{wch:40}];
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,trS('Нәтижелер'));
+  const cols=repCols(L),a2=[[trS('№'),trS('Аты-жөні'),...cols.map(x=>`${x.s.short}: ${x.d.t} (${dmax(x.d)})`),trS('Барлығы')+' / '+lMax(L)]];
+  c.students.forEach((s,i)=>{const m=L.marks[s.id]||{},r=res(L,s.id);a2.push([i+1,s.n,...cols.map(x=>L.absent[s.id]?'':m[x.d.id]!=null?m[x.d.id]:''),L.absent[s.id]?trS('Келмеді'):r.n?r.sum:''])});
+  const w2=XLSX.utils.aoa_to_sheet(a2);w2['!cols']=[{wch:5},{wch:32},...cols.map(()=>({wch:22})),{wch:12}];XLSX.utils.book_append_sheet(wb,w2,trS('Толық есеп'));
   saveFile(`Нәтижелер_${c.name}_${fmtD(L.date)}.xlsx`.replace(/[\\/:*?"<>|]/g,'_'),XLSX.write(wb,{type:'array',bookType:'xlsx'}),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')};
 
 /* classes & import */
@@ -804,7 +826,11 @@ const I18=[
 ['тізімнен шығады','уйдут из списка','removed from the list'],['(өткен сабақтардағы белгілері сақталады)','(их отметки в прошлых уроках сохранятся)','(their marks in past lessons are kept)'],
 ['Әрқайсысы жеке оқушы ретінде сақталады.','Каждый сохранится как отдельный ученик.','Each is saved as a separate student.'],
 ['Төмендегі рет BilimClass үшін нәтижелердің реті болады.','Этот порядок станет порядком итогов для BilimClass.','This order will be the order of the BilimClass results.'],
-['Тізімді сақтау','Сохранить список','Save list'],['Файлда бірнеше тізім бар:','В файле несколько списков:','The file has several lists:'],['Тізім сақталды','Список сохранён','List saved'],['Тізім қосу','Добавить список','Add a list'],
+['Тізімді сақтау','Сохранить список','Save list'],['Файлда бірнеше тізім бар:','В файле несколько списков:','The file has several lists:'],
+['Балл не үшін қойылады: сұрақ немесе дескриптор','За что ставится балл: вопрос или дескриптор','What the points are for: question or descriptor'],['Балл не үшін қойылады','За что ставится балл','What the points are for'],
+['Сұрақ немесе дескриптор','Вопрос или дескриптор','Question or descriptor'],['Не үшін балл: өзгерту','За что балл: изменить','What for: edit'],['не үшін?','за что?','what for?'],
+['Әр оқушы қай сұрақ / дескриптор бойынша қанша балл алды. «—» — белгіленбеген.','Сколько баллов каждый ученик получил по каждому вопросу / дескриптору. «—» — не отмечено.','Points each student got for each question / descriptor. "—" means not marked.'],
+['Мәтінді жазыңыз','Введите текст','Enter the text'],['Толық есеп','Подробный отчёт','Detailed report'],['Тізім сақталды','Список сохранён','List saved'],['Тізім қосу','Добавить список','Add a list'],
 ['Сабақтың негізі','Основа урока','Lesson based on'],['Бос сабақ: баллды өзім қоямын','Пустой урок: баллы задаю сам','Blank lesson: I set the points'],['Көшірме әлі сақталмаған.','Копию ещё не сохраняли.','No backup saved yet.'],['Көшірмені сақтау','Сохранить копию','Save backup'],['Соңғы көшірме','Последняя копия','Last backup'],['Көшірме','Копия','Copy'],['Көшірілді','Скопировано','Copied'],['Қолмен көшіріңіз','Скопируйте вручную','Copy manually'],
 ['Әр кезеңге қанша балл','Сколько баллов на каждый этап','Points for each stage'],
 ['Әр 2 балл — бір дескриптор (0 / 1 / 2). Тақ сан болса, соңғы дескриптор 0 / 1. 0 балл — кезең баллсыз.','Каждые 2 балла — один дескриптор (0 / 1 / 2). При нечётном числе последний — 0 / 1. 0 баллов — этап без баллов.','Every 2 points = one descriptor (0 / 1 / 2). With an odd number the last one is 0 / 1. 0 points = a stage without points.'],
